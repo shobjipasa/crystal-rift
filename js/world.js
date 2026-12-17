@@ -1,6 +1,7 @@
 // Dimensions and every piece of art, drawn procedurally (no image files).
 const W = 480, H = 800, GROUND_Y = H - 96;
 const CW = 86, CH = 720, TIP = 46;
+const ZOOM = 2; // render at 2× the 480×800 layout so phones' high-density screens stay sharp
 const FONT = "'Segoe UI', system-ui, -apple-system, sans-serif";
 
 // Each dimension changes physics or what the button does, not just colors.

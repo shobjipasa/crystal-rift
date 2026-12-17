@@ -1,6 +1,11 @@
 // Shared UI pieces: text, 3D-lipped buttons, panels, modals, shard counter.
 const TEXT_RES = Math.min(2, window.devicePixelRatio || 1);
 
+const TOUCH = navigator.maxTouchPoints > 0;
+
+// The canvas is ZOOM× the layout size; every scene keeps working in 480×800 coordinates.
+function fitCamera(scene) { scene.cameras.main.setZoom(ZOOM).centerOn(W / 2, H / 2); }
+
 function hex(color) { return '#' + color.toString(16).padStart(6, '0'); }
 function shade(color, amt) { return Phaser.Display.Color.IntegerToColor(color).darken(amt).color; }
 

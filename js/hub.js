@@ -5,6 +5,7 @@ class HubScene extends Phaser.Scene {
 
   create() {
     makeTextures(this);
+    fitCamera(this);
     Sfx.init(this);
     Save.rollDay(dayKey());
     Save.persist();
@@ -44,7 +45,7 @@ class HubScene extends Phaser.Scene {
 
     this.ui.add(button(this, W / 2, 450, 280, 76, 'PLAY', () => this.startRun(false), { color: 0xff7a3d, size: 34, sub: `BEST ${s.best}` }));
     this.ui.add(button(this, W / 2, 538, 280, 62, 'DAILY RIFT', () => this.startRun(true), { color: 0x23a08c, size: 24, sub: dailySub }));
-    const hangar = button(this, W / 2 - 72, 618, 136, 58, 'HANGAR', () => this.scene.start('hangar'), { color: 0x5b3bb0, size: 20, sub: affordable ? 'You can buy something!' : 'Skins · Upgrades' });
+    const hangar = button(this, W / 2 - 72, 618, 136, 58, 'HANGAR', () => this.scene.start('hangar'), { color: 0x5b3bb0, size: 20, sub: affordable ? 'New unlock ready!' : 'Skins · Upgrades' });
     this.ui.add(hangar);
     if (affordable) this.tweens.add({ targets: hangar, scale: 1.06, duration: 500, yoyo: true, repeat: -1 });
     this.ui.add(button(this, W / 2 + 72, 618, 136, 58, 'MISSIONS', () => this.showMissions(), { color: 0x5b3bb0, size: 20, sub: `${missionsDone}/3 done today` }));
@@ -150,6 +151,7 @@ class HangarScene extends Phaser.Scene {
   constructor() { super('hangar'); }
 
   create(data) {
+    fitCamera(this);
     const s = Save.data;
     this.dim = DIMENSIONS[Phaser.Utils.Array.GetRandom(s.discovered)];
     this.backdrop = buildBackdrop(this, DIMENSIONS.indexOf(this.dim));

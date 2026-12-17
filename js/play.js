@@ -17,6 +17,7 @@ class PlayScene extends Phaser.Scene {
 
   create() {
     makeTextures(this);
+    fitCamera(this);
     Sfx.init(this);
     const s = Save.data, up = s.upgrades;
     this.skin = SKINS.find((k) => k.id === s.skin) || SKINS[0];
@@ -29,7 +30,7 @@ class PlayScene extends Phaser.Scene {
       shield: up.aegis > 0, fluxMul: 1 + 0.3 * up.flux, pickR: 26 + 14 * up.magnet, odCharge: [0.2, 0.25, 0.31, 0.38][up.capacitor],
       gates: [], items: [], portals: [], toastQueue: [], toastBusy: false, runMissions: [],
       ghostRec: [], ghostData: this.daily ? s.daily.ghost : null, ghostDone: false, canRestart: false,
-      newBest: false, newDailyBest: false,
+      newBest: false, newDailyBest: false, paused: false,
     });
 
     this.backdrop = buildBackdrop(this, 0);
@@ -75,16 +76,26 @@ class PlayScene extends Phaser.Scene {
     this.chronoFx = this.add.rectangle(W / 2, H / 2, W, H, 0x3fa8ff).setBlendMode('ADD').setAlpha(0).setDepth(14);
     this.buildHud();
 
-    const tap = label(this, W / 2, 480, 'TAP · CLICK · SPACE', 24).setDepth(21);
+    const tap = label(this, W / 2, 480, TOUCH ? 'TAP TO LAUNCH' : 'TAP · CLICK · SPACE', 24).setDepth(21);
     this.tweens.add({ targets: tap, alpha: 0.35, duration: 650, yoyo: true, repeat: -1 });
     const subText = this.daily ? (this.ghost ? 'DAILY RIFT · race your ghost' : "DAILY RIFT · set today's ghost") : `BEST ${s.best}`;
-    this.readyItems = [this.showBanner(null, true), tap, label(this, W / 2, 518, subText, 17, '#ffd24a').setDepth(21)];
+    this.readyItems = [
+      this.showBanner(null, true), tap, label(this, W / 2, 518, subText, 17, '#ffd24a').setDepth(21),
+      button(this, W - 58, 34, 92, 38, '‹ HUB', () => this.scene.start('hub'), { size: 15, color: 0x3a2570 }).setDepth(22),
+    ];
 
     const press = () => this.press();
-    this.input.on('pointerdown', (p, over) => { if (!over.length) press(); });
+    // On the results screen only the buttons act, so frantic taps at the crash can't skip your rewards.
+    this.input.on('pointerdown', (p, over) => { if (!over.length && this.state !== 'over') press(); });
     this.input.keyboard.on('keydown-SPACE', press);
     this.input.keyboard.on('keydown-UP', press);
-    this.input.keyboard.on('keydown-ESC', () => this.scene.start('hub'));
+    this.input.keyboard.on('keydown-P', () => this.togglePause());
+    this.input.keyboard.on('keydown-ESC', () => (this.state === 'play' ? this.togglePause() : this.scene.start('hub')));
+    // Phones background the page for calls, notifications and screen locks: pause instead of dying.
+    const autoPause = () => { if (this.state === 'play' && !this.paused) this.togglePause(); };
+    this.game.events.on('hidden', autoPause);
+    this.game.events.on('blur', autoPause);
+    this.events.once('shutdown', () => { this.game.events.off('hidden', autoPause); this.game.events.off('blur', autoPause); });
     this.time.addEvent({ delay: 320, loop: true, callback: () => Sfx.beat(this.dim) });
   }
 
@@ -96,7 +107,28 @@ class PlayScene extends Phaser.Scene {
     this.puIcons = {};
     Object.keys(POWERUPS).forEach((k) => { this.puIcons[k] = this.add.image(0, 0, 'pu_' + k).setScale(0.55).setVisible(false); });
     this.odLabel = label(this, 24, H - 60, 'OVERDRIVE', 12, '#e9dcff', { ox: 0 }).setAlpha(0);
-    this.hud.add([this.hudG, this.scoreText, this.add.image(30, 34, 'shard').setScale(0.75), this.shardText, this.odLabel, ...Object.values(this.puIcons)]);
+    this.pauseBtn = this.add.container(W - 34, 34).setVisible(false);
+    const pg = this.add.graphics();
+    pg.fillStyle(0x12082a, 0.7).fillCircle(0, 0, 20).lineStyle(2, 0xffffff, 0.5).strokeCircle(0, 0, 20);
+    pg.fillStyle(0xffffff, 0.9).fillRect(-7, -8, 5, 16).fillRect(2, -8, 5, 16);
+    this.pauseBtn.add(pg).setSize(52, 52).setInteractive({ useHandCursor: true });
+    this.pauseBtn.on('pointerdown', () => this.togglePause());
+    this.hud.add([this.hudG, this.scoreText, this.add.image(30, 34, 'shard').setScale(0.75), this.shardText, this.odLabel, this.pauseBtn, ...Object.values(this.puIcons)]);
+  }
+
+  togglePause() {
+    if (this.state !== 'play') return;
+    this.paused = !this.paused;
+    this.pauseBtn.setVisible(!this.paused);
+    if (!this.paused) { this.pauseUi.destroy(); this.act(); return; }
+    Save.persist();
+    this.pauseUi = this.add.container(0, 0).setDepth(45);
+    this.pauseUi.add([
+      this.add.rectangle(W / 2, H / 2, W, H, 0x05010f, 0.65),
+      label(this, W / 2, 300, 'PAUSED', 50, '#fff3c4'),
+      label(this, W / 2, 358, TOUCH ? 'Tap anywhere to continue' : 'Tap, click or Space to continue', 18, '#e9dcff'),
+      button(this, W / 2, 470, 200, 58, 'HUB', () => this.scene.start('hub'), { color: 0x5b3bb0, size: 22 }),
+    ]);
   }
 
   showBanner(extra, keep) {
@@ -114,14 +146,17 @@ class PlayScene extends Phaser.Scene {
   }
 
   press() {
-    if (this.state === 'ready') this.launch();
+    if (this.paused) this.togglePause();
+    else if (this.state === 'ready') this.launch();
     else if (this.state === 'play') this.act();
     else if (this.state === 'over' && this.canRestart) this.retry();
   }
 
   launch() {
     this.state = 'play';
+    this.pauseBtn.setVisible(true);
     this.readyItems.forEach((o) => {
+      o.disableInteractive();
       this.tweens.killTweensOf(o);
       this.tweens.add({ targets: o, alpha: 0, y: o.y - 30, duration: 220, onComplete: () => o.destroy() });
     });
@@ -150,6 +185,7 @@ class PlayScene extends Phaser.Scene {
   retry() { this.scene.restart({ daily: this.daily }); }
 
   update(time, delta) {
+    if (this.paused) { if (AUTO) this.press(); return; }
     const real = Math.min(delta / 1000, 1 / 30);
     this.deathSlow = Math.max(0, this.deathSlow - real);
     this.chronoTime = Math.max(0, this.chronoTime - real);
@@ -427,7 +463,7 @@ class PlayScene extends Phaser.Scene {
     this.odTrail.start();
     this.aura.setAlpha(0.6);
     this.cameras.main.flash(150, 255, 255, 255);
-    this.tweens.add({ targets: this.cameras.main, zoom: 1.05, duration: 200, yoyo: true });
+    this.tweens.add({ targets: this.cameras.main, zoom: ZOOM * 1.05, duration: 200, yoyo: true });
     this.floatText(W / 2, 260, 'OVERDRIVE!', '#ffd24a', 42);
     Sfx.overdrive();
     this.queueToasts(Save.track('overdrives', 1));
@@ -481,7 +517,7 @@ class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hazard, alpha: this.dim.deadly === 'top' ? 1 : 0, duration: 500 });
 
     this.cameras.main.flash(400, 255, 255, 255);
-    this.tweens.add({ targets: this.cameras.main, zoom: 1.1, duration: 180, yoyo: true, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: this.cameras.main, zoom: ZOOM * 1.1, duration: 180, yoyo: true, ease: 'Quad.easeOut' });
     this.burst.explode(40, ORB_X, this.orb.y);
     Sfx.rift();
 
@@ -575,6 +611,7 @@ class PlayScene extends Phaser.Scene {
   die() {
     if (this.state !== 'play') return;
     this.state = 'over';
+    this.pauseBtn.setVisible(false);
     this.deathSlow = 0.5;
     const down = (this.dim.mode === 'flip' ? this.gravSign : Math.sign(this.dim.gravity)) >= 0;
     this.vy = down ? Math.min(this.vy, -240) : Math.max(this.vy, 240);

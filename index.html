@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Crystal Rift</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0d0820; overflow: hidden; touch-action: none; }
+  html, body {
+    margin: 0; height: 100%; background: #0d0820; overflow: hidden; touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
   #game { width: 100%; height: 100%; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
